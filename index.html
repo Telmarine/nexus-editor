@@ -244,7 +244,7 @@ ${S.saved ? "" : bar(ch)}`;
 
 function rankRows(list, staff) {
   return list.map((r, i) => {
-    const note = staff ? (r.op ? "op " + r.op : "staff") : (i === 0 ? "base" : "+ " + list[i - 1].name);
+    const note = staff ? (r.op ? "op " + r.op : "staff") : (r.default ? "default" : i === 0 ? "base" : "+ " + list[i - 1].name);
     return `<div class="rankrow ${r.id === S.sel ? "on" : ""}">
 <button type="button" class="pick" data-a="pick" data-id="${esc(r.id)}"><span style="width:10px;height:10px;flex:none;border-radius:${staff ? "2px" : "50%"};background:${esc(r.color)}"></span><span class="nm">${esc(r.name)}</span><span class="mono" style="font-size:11px;color:${staff && r.op ? "var(--lock)" : "var(--muted)"}">${esc(note)}</span></button>
 <button type="button" class="arrow" data-a="up" data-id="${esc(r.id)}" aria-label="Move ${esc(r.name)} up"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
@@ -310,7 +310,12 @@ ${S.confirmDelete ? `<button type="button" class="btn warn" data-a="deleteYes">D
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
 ${box("INHERITS", esc(inh))}
 ${box("RANK COLOR", `<span style="display:flex;flex-wrap:wrap;gap:5px">${colors}</span>`)}
-${box("ACCESS TIER", `<span style="color:${tier === "player" ? "var(--text)" : "var(--lock)"}">${tierText}</span>`)}
+${box("ACCESS TIER", sel.kind === "staff" ? `<span class="seg" role="group" aria-label="Access tier">${[[0, "Staff"], [3, "OP 3"], [4, "OP 4"]].map(([v, l]) => `<button type="button" style="flex:1;min-width:0" class="${(sel.op || 0) === v ? "a" : ""}" data-a="tier" data-v="${v}" aria-pressed="${(sel.op || 0) === v}">${l}</button>`).join("")}</span>` : `<span>${tierText}</span>`)}
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px;font:400 12px 'JetBrains Mono',monospace;color:var(--muted)">
+<span>chat prefix: <span style="color:${esc(sel.color)}">${esc(sel.prefix || "none")}</span></span>
+${sel.default ? `<span style="color:var(--accent)">default rank (new players start here)</span>` : ""}
+${sel.extras ? `<span>${sel.extras} other entr${sel.extras === 1 ? "y" : "ies"} kept as they are (wildcards and nodes no mod registers)</span>` : ""}
 </div>
 </section>
 ${permsPanel(sel)}
@@ -531,6 +536,7 @@ document.addEventListener("click", (e) => {
     case "op": S.form.op = Number(b.dataset.v); break;
     case "create": createRank(); break;
     case "recolor": sel.color = b.dataset.c; break;
+    case "tier": sel.op = Number(b.dataset.v); break;
     case "rename": S.renaming = true; S.renameText = sel.name; break;
     case "renameCancel": S.renaming = false; break;
     case "renameOk": {
@@ -544,6 +550,7 @@ document.addEventListener("click", (e) => {
       S.confirmDelete = true; break;
     case "deleteNo": S.confirmDelete = false; break;
     case "deleteYes":
+      if (sel.default) return toast("This is the default rank. Make another rank the default before deleting it.");
       S.players.forEach((p) => { if (p.rank === sel.id) p.rank = ""; });
       S.ranks = S.ranks.filter((r) => r !== sel);
       S.sel = (S.ranks[0] || {}).id; S.confirmDelete = false; break;
