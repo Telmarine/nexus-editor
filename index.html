@@ -52,6 +52,10 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:18px;justify-content:s
 .mod{border-top:1px solid var(--soft)}
 .modhead{width:100%;display:flex;align-items:center;gap:12px;padding:12px 20px;background:transparent;border:0;color:var(--text);text-align:left}
 .sw{width:30px;height:30px;padding:0;border:2px solid var(--deep)}
+.split{display:flex;align-items:stretch;min-height:0}
+.modlist{flex:0 0 250px;max-height:calc(100vh - 230px);overflow-y:auto;padding:8px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.nodepane{flex:1;min-width:0;max-height:calc(100vh - 230px);overflow-y:auto;padding-bottom:8px}
+@media (max-width:900px){.split{flex-direction:column}.modlist{flex:none;max-height:220px;border-right:0;border-bottom:1px solid var(--line)}.nodepane{max-height:none}}
 .sw.on{border-color:var(--text)}
 .bar{position:sticky;bottom:0;z-index:2;background:rgba(10,16,15,.94);border-top:1px solid var(--line2)}
 .bar .in{max-width:1400px;margin:0 auto;padding:14px 32px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between}
@@ -140,7 +144,7 @@ async function start() {
   S.orig = { ranks: clone(S.ranks), players: clone(S.players) };
   S.ranks.forEach((r) => { r.perms = r.perms || {}; r.numbers = r.numbers || {}; });
   S.sel = (S.ranks.find((r) => r.kind === "player") || S.ranks[0] || {}).id;
-  if ((S.data.mods || [])[0]) S.open[S.data.mods[0].id] = true;
+  S.mod = ((S.data.mods || [])[0] || {}).id;
   render();
   tickExpiry();
 }
@@ -214,6 +218,7 @@ const rankName = (id) => (S.ranks.find((r) => r.id === id) || {}).name;
 // ---------- render ----------
 function render() {
   if (S.error) return;
+  const keep = { pane: ($("#nodepane") || {}).scrollTop || 0, list: ($(".modlist") || {}).scrollTop || 0, mod: S.renderedMod };
   const sel = selRank();
   const ch = changes();
   const accent = "var(--accent)";
@@ -240,6 +245,10 @@ function render() {
 ${S.saved ? savedPanel() : `<div class="cols">${ranksPanel(sel)}${mainPanel(sel)}${sidePanel(sel, ch)}</div>`}
 </div>
 ${S.saved ? "" : bar(ch)}`;
+  const pane = $("#nodepane"), list = $(".modlist");
+  if (pane && keep.mod === S.mod) pane.scrollTop = keep.pane;
+  if (list) list.scrollTop = keep.list;
+  S.renderedMod = S.mod;
 }
 
 function rankRows(list, staff) {
@@ -326,27 +335,35 @@ const box = (k, v) => `<div style="display:flex;flex-direction:column;gap:6px;pa
 function permsPanel(sel) {
   const allowed = TIERS[tierOf(sel)];
   const q = S.search.trim().toLowerCase();
-  const mods = (S.data.mods || []).map((m) => {
-    const nodes = (m.nodes || []).filter((n) => !q || n.node.toLowerCase().includes(q) || (n.desc || "").toLowerCase().includes(q));
-    if (q && !nodes.length) return "";
+  const all = S.data.mods || [];
+  const match = (n) => !q || n.node.toLowerCase().includes(q) || (n.desc || "").toLowerCase().includes(q);
+  const info = all.map((m) => {
+    const nodes = (m.nodes || []).filter(match);
     const tiers = new Set((m.nodes || []).map((n) => n.tier));
     const locked = !(m.nodes || []).some((n) => allowed.includes(n.tier));
     const low = ["player", "staff", "admin", "owner"].find((t) => tiers.has(t)) || "player";
     const tag = locked ? "LOCKED · " + low.toUpperCase() : tiers.size > 1 && tiers.has("player") ? "PLAYER + STAFF" : low.toUpperCase();
-    const open = q ? true : !!S.open[m.id];
-    const groups = {};
-    nodes.forEach((n) => (groups[n.group || "GENERAL"] = groups[n.group || "GENERAL"] || []).push(n));
-    const body = open ? `<div style="padding:0 0 8px 46px">${Object.entries(groups).map(([g, list]) => `<div class="lbl" style="padding:10px 20px 4px">${esc(g)}</div>${list.map((n) => nodeRow(sel, n, allowed)).join("")}`).join("")}</div>` : "";
-    return `<div class="mod"><button type="button" class="modhead" data-a="mod" data-id="${esc(m.id)}" aria-expanded="${open}">
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${open ? "var(--accent)" : "var(--muted)"}" stroke-width="2.4" aria-hidden="true" style="flex:none;transform:rotate(${open ? 90 : 0}deg)"><path d="m9 6 6 6-6 6"/></svg>
-<span class="tile sg" style="width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--deep);border:1px solid var(--line);font-weight:700;font-size:14px;color:${locked ? "var(--lock)" : "var(--accent)"}">${esc(m.sym || m.name.slice(0, 2))}</span>
-<span class="sg" style="flex:1;min-width:0;font-weight:600;font-size:15px">${esc(m.name)}</span>
-<span class="mono" style="font-size:11px;color:var(--muted)">${(m.nodes || []).length} nodes</span>
-<span class="mono" style="min-width:120px;text-align:right;font-size:10px;letter-spacing:.08em;color:${locked ? "var(--lock)" : "var(--muted)"}">${tag}</span>
-</button>${body}</div>`;
+    const set = (m.nodes || []).filter((n) => (n.type === "int" ? sel.numbers[n.node] : sel.perms[n.node]) !== undefined).length;
+    return { m, nodes, locked, tag, set };
+  }).filter((x) => !q || x.nodes.length);
+  if (!info.some((x) => x.m.id === S.mod)) S.mod = (info[0] || {}).m?.id;
+  const list = info.map((x) => {
+    const on = x.m.id === S.mod;
+    return `<button type="button" data-a="mod" data-id="${esc(x.m.id)}" aria-pressed="${on}" style="width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;min-height:52px;background:${on ? "var(--sel)" : "transparent"};border:1px solid ${on ? "var(--accent)" : "transparent"};color:var(--text);text-align:left">
+<span class="tile sg" style="width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--deep);border:1px solid var(--line);font-weight:700;font-size:13px;color:${x.locked ? "var(--lock)" : "var(--accent)"}">${esc(x.m.sym || x.m.name.slice(0, 2))}</span>
+<span style="flex:1;min-width:0"><span class="sg" style="display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.m.name)}</span>
+<span class="mono" style="display:block;font-size:10px;letter-spacing:.06em;color:${x.locked ? "var(--lock)" : "var(--muted)"}">${q ? x.nodes.length + " match" + (x.nodes.length === 1 ? "" : "es") : (x.m.nodes || []).length + " nodes" + (x.set ? " · " + x.set + " set" : "")} · ${x.tag}</span></span>
+</button>`;
   }).join("");
-  const others = S.data.unmanaged || 0;
-  return `<section aria-label="Permissions" class="card plate" style="padding:6px 0 10px">
+  const cur = info.find((x) => x.m.id === S.mod);
+  let right = `<p class="mono" style="margin:16px 20px;font-size:12px;color:var(--muted)">${q ? `No nodes match "${esc(S.search)}".` : "No permissions found."}</p>`;
+  if (cur) {
+    const groups = {};
+    cur.nodes.forEach((n) => (groups[n.group || "GENERAL"] = groups[n.group || "GENERAL"] || []).push(n));
+    right = `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:14px 20px 4px"><h3 class="sg" style="margin:0;font-size:16px">${esc(cur.m.name)}</h3><span class="mono" style="font-size:10px;letter-spacing:.08em;color:${cur.locked ? "var(--lock)" : "var(--muted)"}">${cur.tag}</span></div>`
+      + Object.entries(groups).map(([g, l]) => `<div class="lbl" style="padding:10px 20px 4px">${esc(g)}</div>${l.map((n) => nodeRow(sel, n, allowed)).join("")}`).join("");
+  }
+  return `<section aria-label="Permissions" class="card plate" style="padding:0 0 6px">
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)">
 <h2 class="sg" style="margin:0;font-size:17px;flex:none">Permissions</h2>
 <label style="flex:1 1 240px;display:flex;align-items:center;gap:10px;padding:0 12px;height:42px;background:var(--deep);border:1px solid var(--line2)">
@@ -355,16 +372,18 @@ function permsPanel(sel) {
 <button type="button" class="btn pri sg" data-a="autofill" style="height:42px;letter-spacing:.04em">${sel.kind === "staff" ? "Suggest staff nodes" : "Auto-fill defaults"}</button>
 ${S.undo ? `<button type="button" class="btn out" data-a="undo" style="height:42px">Undo auto-fill</button>` : ""}
 </div>
-<div class="mono" style="display:flex;flex-wrap:wrap;gap:14px;padding:10px 20px 4px;font-size:11px;color:var(--muted)"><span style="color:var(--accent)">■ allow</span><span style="color:var(--deny)">■ deny</span><span>■ ${sel.kind === "staff" ? "unset" : "inherit"}</span><span style="color:var(--lock)">■ locked for this rank's tier</span></div>
-${mods || `<p class="mono" style="margin:12px 20px;font-size:12px;color:var(--muted)">No nodes match "${esc(S.search)}".</p>`}
-${others ? `<p class="mono" style="margin:8px 20px 0;font-size:12px;color:var(--muted)">${others} more mod(s) found with no permission nodes (op-level or config only): not managed here.</p>` : ""}
+<div class="mono" style="display:flex;flex-wrap:wrap;gap:14px;padding:8px 20px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--soft)"><span style="color:var(--accent)">■ allow</span><span style="color:var(--deny)">■ deny</span><span>■ ${sel.kind === "staff" ? "unset" : "inherit"}</span><span style="color:var(--lock)">■ locked for this rank's tier</span></div>
+<div class="split">
+<nav aria-label="Mods" class="modlist">${list}</nav>
+<div class="nodepane" id="nodepane">${right}</div>
+</div>
 </section>`;
 }
 
 function nodeRow(sel, n, allowed) {
   const desc = esc(n.desc || "");
   if (!allowed.includes(n.tier)) {
-    return `<div class="node" style="opacity:.85"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px;color:var(--muted)">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc}</div></div>
+    return `<div class="node" style="opacity:.85"><div style="flex:1 1 160px;min-width:0"><div class="mono" style="font-size:13px;color:var(--muted)">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc}</div></div>
 <span class="lockb"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${esc(n.tier)} tier only</span></div>`;
   }
   const changed = (orig) => orig !== undefined;
@@ -374,7 +393,7 @@ function nodeRow(sel, n, allowed) {
     const inh = inherited(sel, n.node, true);
     const was = oRank ? (oRank.numbers || {})[n.node] : undefined;
     const note = v !== undefined ? (was !== v ? "· changed" : "· set on this rank") : inh ? `· ${esc(inh.from)} has ${esc(inh.v)}` : `· server default ${esc(n.def ?? "")}`;
-    return `<div class="node"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
+    return `<div class="node"><div style="flex:1 1 160px;min-width:0"><div class="mono" style="font-size:13px">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
 <label class="mono" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)">value <input type="number" min="0" class="field numIn" data-node="${esc(n.node)}" value="${v ?? ""}" placeholder="${inh ? esc(inh.v) : esc(n.def ?? "")}" style="width:80px;height:36px;font:500 14px 'JetBrains Mono',monospace"></label>
 ${v !== undefined ? `<button type="button" class="btn" data-a="clearNum" data-node="${esc(n.node)}" style="height:36px;font:500 12px 'JetBrains Mono',monospace">${sel.kind === "staff" ? "Unset" : "Inherit"}</button>` : ""}</div>`;
   }
@@ -386,7 +405,7 @@ ${v !== undefined ? `<button type="button" class="btn" data-a="clearNum" data-no
     : staff ? "· not set (staff ranks never inherit)"
     : inh ? `· inherited from ${esc(inh.from)} (${inh.v ? "allow" : "deny"})` : "· not set anywhere (deny)";
   const cls = (x) => (x === true && v === true ? "a" : x === false && v === false ? "d" : x === undefined && v === undefined ? "i" : "");
-  return `<div class="node"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px;color:${v === undefined ? "var(--muted)" : "var(--text)"}">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
+  return `<div class="node"><div style="flex:1 1 160px;min-width:0"><div class="mono" style="font-size:13px;color:${v === undefined ? "var(--muted)" : "var(--text)"}">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
 <div class="seg" role="group" aria-label="Setting for ${esc(n.node)}">
 <button type="button" class="${cls(true)}" data-a="set" data-node="${esc(n.node)}" data-v="allow" aria-pressed="${v === true}">Allow</button>
 <button type="button" class="${cls(false)}" data-a="set" data-node="${esc(n.node)}" data-v="deny" aria-pressed="${v === false}">Deny</button>
@@ -554,7 +573,7 @@ document.addEventListener("click", (e) => {
       S.players.forEach((p) => { if (p.rank === sel.id) p.rank = ""; });
       S.ranks = S.ranks.filter((r) => r !== sel);
       S.sel = (S.ranks[0] || {}).id; S.confirmDelete = false; break;
-    case "mod": S.open[id] = !S.open[id]; break;
+    case "mod": S.mod = id; break;
     case "set": {
       const n = b.dataset.node, v = b.dataset.v;
       if (v === "unset") delete sel.perms[n]; else sel.perms[n] = v === "allow";
