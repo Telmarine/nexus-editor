@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Nexus Permission Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A100F;--panel:#111A19;--deep:#0B1211;--line:#24312F;--line2:#2A3836;--soft:#1B2624;--text:#E6ECEB;--muted:#8FA3A0;--label:#9FB3B0;--accent:#2FC4B2;--deny:#F0A066;--lock:#E3A35B;--sel:#16302C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+input::placeholder{color:#6F8380}
+.mono{font-family:'JetBrains Mono',monospace}
+.sg{font-family:'Space Grotesk',sans-serif}
+.plate{clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+.tile{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#rain{position:fixed;inset:0;pointer-events:none;opacity:.16;overflow:hidden;z-index:0}
+#rain div{position:absolute;top:0;white-space:pre-line;font:500 13px/16px 'JetBrains Mono',monospace;color:#3BE37A;animation:rain linear infinite}
+@keyframes rain{from{transform:translateY(-55%)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#rain div{animation:none}}
+.wrap{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:28px 32px 120px;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:18px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:16px}
+.chip{padding:8px 12px;border:1px solid var(--line2);background:#101917;color:var(--label);font:500 12px 'JetBrains Mono',monospace}
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.card{background:var(--panel);border:1px solid var(--line)}
+.lbl{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.16em;color:var(--label)}
+.btn{height:40px;padding:0 14px;background:transparent;border:1px solid var(--line2);color:#C9D1D3}
+.btn.pri{background:var(--accent);border:0;color:#06201D;font-weight:600}
+.btn.out{border-color:var(--accent);color:var(--accent)}
+.btn.warn{border-color:#5A3A2C;color:var(--deny)}
+.btn:disabled{opacity:.45;cursor:default}
+.field{height:40px;padding:0 10px;background:var(--deep);border:1px solid var(--line2);color:var(--text)}
+.rankrow{display:flex;align-items:center;border:1px solid transparent}
+.rankrow.on{border-color:var(--accent);background:var(--sel)}
+.rankrow .pick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;background:transparent;border:0;color:var(--text);font:500 14px Inter,sans-serif;text-align:left}
+.rankrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arrow{width:30px;height:44px;background:transparent;border:0;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line2)}
+.seg button{min-width:64px;height:36px;padding:0 10px;border:0;font:500 12px 'JetBrains Mono',monospace;background:var(--deep);color:var(--muted)}
+.seg button.a{background:var(--accent);color:#06201D}
+.seg button.d{background:var(--deny);color:#06201D}
+.seg button.i{background:#9AA5A3;color:#06201D}
+.node{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:10px 20px;border-top:1px solid var(--soft)}
+.lockb{display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px dashed #5A4A35;color:var(--lock);font:500 12px 'JetBrains Mono',monospace}
+.mod{border-top:1px solid var(--soft)}
+.modhead{width:100%;display:flex;align-items:center;gap:12px;padding:12px 20px;background:transparent;border:0;color:var(--text);text-align:left}
+.sw{width:30px;height:30px;padding:0;border:2px solid var(--deep)}
+.sw.on{border-color:var(--text)}
+.bar{position:sticky;bottom:0;z-index:2;background:rgba(10,16,15,.94);border-top:1px solid var(--line2)}
+.bar .in{max-width:1400px;margin:0 auto;padding:14px 32px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between}
+.msg{max-width:640px;margin:120px auto;padding:28px;text-align:center}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:3;padding:12px 18px;background:#16302C;border:1px solid var(--accent);font:500 13px 'JetBrains Mono',monospace}
+@media (max-width:700px){.wrap{padding:20px 16px 140px}.bar .in{padding:12px 16px}}
+</style>
+</head>
+<body>
+<div id="rain" aria-hidden="true"></div>
+<div id="app"></div>
+<script>
+"use strict";
+// ---------- settings ----------
+const DEFAULT_RELAY = "https://nexus-editor-relay.tempest-a2e.workers.dev";
+const PALETTE = ["#9AA5A3", "#E74C3C", "#E67E22", "#FFD700", "#2ECC71", "#3498DB", "#9B59B6", "#FF69B4", "#4AD9B0", "#55FF55"];
+const TIERS = { player: ["player"], staff: ["player", "staff"], admin: ["player", "staff", "admin"], owner: ["player", "staff", "admin", "owner"] };
+
+// ---------- helpers ----------
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const b64u = {
+  dec(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); },
+};
+const isUuid = (s) => /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(s);
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "rank";
+
+// ---------- code rain (pure noise, nothing readable) ----------
+let rainOn = true;
+try { rainOn = localStorage.getItem("nx-rain") !== "off"; } catch (e) {}
+function buildRain() {
+  const box = $("#rain");
+  box.innerHTML = "";
+  if (!rainOn) return;
+  const glyphs = "0123456789·:+×░▒";
+  for (let i = 0; i < 28; i++) {
+    let t = "";
+    for (let j = 0; j < 70; j++) t += glyphs[Math.floor(Math.random() * glyphs.length)] + "\n";
+    const d = document.createElement("div");
+    const dur = 14 + Math.floor(Math.random() * 18);
+    d.textContent = t;
+    d.style.left = (i * 3.6 + Math.random() * 2).toFixed(1) + "%";
+    d.style.animationDuration = dur + "s";
+    d.style.animationDelay = "-" + Math.floor(Math.random() * dur) + "s";
+    box.appendChild(d);
+  }
+}
+
+// ---------- session ----------
+const S = {
+  relay: DEFAULT_RELAY, id: "", key: null,
+  data: null, orig: null, ranks: [], players: [],
+  sel: null, open: {}, search: "", creating: null,
+  form: { name: "", color: "#3498DB", op: 0 },
+  renaming: false, renameText: "", confirmDelete: false,
+  addName: "", undo: null, saved: false, saving: false, error: "",
+};
+
+async function start() {
+  buildRain();
+  const q = new URLSearchParams(location.search);
+  if (q.get("relay") && /^https:\/\//.test(q.get("relay"))) S.relay = q.get("relay").replace(/\/+$/, "");
+  const frag = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname + location.search);
+  const m = frag.match(/^([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
+  if (!m) return fail("Open this page with the link from /nexus editor in game.");
+  S.id = m[1];
+  try {
+    S.key = await crypto.subtle.importKey("raw", b64u.dec(m[2]), "AES-GCM", false, ["encrypt", "decrypt"]);
+  } catch (e) { return fail("This link is broken. Run /nexus editor again."); }
+  let res;
+  try { res = await fetch(S.relay + "/session/" + S.id, { cache: "no-store" }); }
+  catch (e) { return fail("Couldn't reach the editor relay. Try again, or use the /rank commands in game."); }
+  if (res.status === 403) return fail("This link is already open on another device. Run /nexus editor again.");
+  if (res.status === 404 || res.status === 410) return fail("This link has expired or was already used. Run /nexus editor again.");
+  if (!res.ok) return fail("The editor relay answered with an error (" + res.status + ").");
+  try {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, S.key, buf.slice(12));
+    S.data = JSON.parse(new TextDecoder().decode(plain));
+  } catch (e) { return fail("This session couldn't be read. Run /nexus editor again."); }
+  if (S.data.v !== 1) return fail("This editor page is older than the Nexus on your server. Refresh the page.");
+  S.ranks = clone(S.data.ranks || []);
+  S.players = clone(S.data.players || []);
+  S.orig = { ranks: clone(S.ranks), players: clone(S.players) };
+  S.ranks.forEach((r) => { r.perms = r.perms || {}; r.numbers = r.numbers || {}; });
+  S.sel = (S.ranks.find((r) => r.kind === "player") || S.ranks[0] || {}).id;
+  if ((S.data.mods || [])[0]) S.open[S.data.mods[0].id] = true;
+  render();
+  tickExpiry();
+}
+
+function fail(text) {
+  S.error = text;
+  $("#app").innerHTML = `<div class="msg card plate"><div class="lbl" style="margin-bottom:12px">ELEMENTS · NEXUS</div><h1 class="sg" style="margin:0 0 10px;font-size:24px">Permission Editor</h1><p style="color:var(--muted);margin:0">${esc(text)}</p></div>`;
+}
+
+function tickExpiry() {
+  setInterval(() => {
+    const el = $("#expiry");
+    if (!el || !S.data) return;
+    const left = Math.max(0, S.data.expires - Date.now());
+    const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+    el.textContent = left ? `link expires in ${m}:${String(s).padStart(2, "0")}` : "link expired";
+  }, 1000);
+}
+
+// ---------- rank logic ----------
+const playerRanks = () => S.ranks.filter((r) => r.kind === "player");
+const staffRanks = () => S.ranks.filter((r) => r.kind === "staff");
+const selRank = () => S.ranks.find((r) => r.id === S.sel) || S.ranks[0];
+const tierOf = (r) => r.kind === "player" ? "player" : r.op >= 4 ? "owner" : r.op >= 3 ? "admin" : "staff";
+
+// Value a player rank gets from the ranks below it
+function inherited(rank, node, numbers) {
+  if (rank.kind !== "player") return undefined;
+  const list = playerRanks();
+  for (let i = list.indexOf(rank) - 1; i >= 0; i--) {
+    const v = numbers ? list[i].numbers[node] : list[i].perms[node];
+    if (v !== undefined) return { v, from: list[i].name };
+  }
+  return undefined;
+}
+
+function allNodes() {
+  const out = [];
+  (S.data.mods || []).forEach((m) => (m.nodes || []).forEach((n) => out.push({ ...n, mod: m })));
+  return out;
+}
+
+// ---------- changes ----------
+function changes() {
+  const out = [];
+  const o = S.orig;
+  const oById = Object.fromEntries(o.ranks.map((r) => [r.id, r]));
+  const nById = Object.fromEntries(S.ranks.map((r) => [r.id, r]));
+  S.ranks.forEach((r) => {
+    const was = oById[r.id];
+    if (!was) { out.push("created " + r.kind + " rank " + r.name); return; }
+    if (was.name !== r.name) out.push("renamed " + was.name + " to " + r.name);
+    if (was.color !== r.color) out.push("recolored " + r.name);
+    if ((was.op || 0) !== (r.op || 0)) out.push(r.name + " tier changed");
+    const keys = new Set([...Object.keys(was.perms || {}), ...Object.keys(r.perms), ...Object.keys(was.numbers || {}), ...Object.keys(r.numbers)]);
+    let n = 0;
+    keys.forEach((k) => { if ((was.perms || {})[k] !== r.perms[k] || (was.numbers || {})[k] !== r.numbers[k]) n++; });
+    if (n) out.push(n + " node setting(s) on " + r.name);
+  });
+  o.ranks.forEach((r) => { if (!nById[r.id]) out.push("deleted rank " + r.name); });
+  const order = (l) => l.map((r) => r.id).join(",");
+  const keep = (l) => l.filter((r) => oById[r.id] && nById[r.id]);
+  if (order(keep(o.ranks)) !== order(keep(S.ranks))) out.push("rank order changed");
+  const pKey = (p) => (p.uuid || "") + "|" + (p.name || "").toLowerCase();
+  const oP = Object.fromEntries(o.players.map((p) => [pKey(p), p.rank]));
+  S.players.forEach((p) => { if (oP[pKey(p)] !== p.rank) out.push((p.name || p.uuid) + " → " + (rankName(p.rank) || "default rank")); });
+  return out;
+}
+const rankName = (id) => (S.ranks.find((r) => r.id === id) || {}).name;
+
+// ---------- render ----------
+function render() {
+  if (S.error) return;
+  const sel = selRank();
+  const ch = changes();
+  const accent = "var(--accent)";
+  $("#app").innerHTML = `
+<div class="wrap">
+<header>
+  <div class="brand">
+    <div class="tile" style="width:64px;height:64px;padding:2px;background:linear-gradient(135deg,#E9EEF0,#8C979A 55%,#D5DCDE)">
+      <div class="tile" style="width:100%;height:100%;background:#0F2624;display:flex;flex-direction:column;justify-content:space-between;padding:5px 7px">
+        <span class="mono" style="font-size:10px;color:var(--label)">1</span>
+        <span class="sg" style="font-weight:700;font-size:24px;color:${accent};line-height:1">Nx</span>
+      </div>
+    </div>
+    <div>
+      <div class="mono" style="font-weight:600;font-size:11px;letter-spacing:.22em;color:var(--label)">ELEMENTS · ${esc((S.data.server || "NEXUS").toUpperCase())}</div>
+      <h1 class="sg" style="margin:2px 0 0;font-size:28px;font-weight:700;letter-spacing:-.01em">Nexus <span style="color:${accent}">Permission Editor</span></h1>
+    </div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px">
+    <span class="chip" id="expiry">link expires soon</span>
+    <button type="button" class="chip" data-a="rain" aria-pressed="${rainOn}" style="color:#C9D1D3">code rain: ${rainOn ? "on" : "off"}</button>
+  </div>
+</header>
+${S.saved ? savedPanel() : `<div class="cols">${ranksPanel(sel)}${mainPanel(sel)}${sidePanel(sel, ch)}</div>`}
+</div>
+${S.saved ? "" : bar(ch)}`;
+}
+
+function rankRows(list, staff) {
+  return list.map((r, i) => {
+    const note = staff ? (r.op ? "op " + r.op : "staff") : (i === 0 ? "base" : "+ " + list[i - 1].name);
+    return `<div class="rankrow ${r.id === S.sel ? "on" : ""}">
+<button type="button" class="pick" data-a="pick" data-id="${esc(r.id)}"><span style="width:10px;height:10px;flex:none;border-radius:${staff ? "2px" : "50%"};background:${esc(r.color)}"></span><span class="nm">${esc(r.name)}</span><span class="mono" style="font-size:11px;color:${staff && r.op ? "var(--lock)" : "var(--muted)"}">${esc(note)}</span></button>
+<button type="button" class="arrow" data-a="up" data-id="${esc(r.id)}" aria-label="Move ${esc(r.name)} up"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+<button type="button" class="arrow" data-a="down" data-id="${esc(r.id)}" aria-label="Move ${esc(r.name)} down"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+</div>`;
+  }).join("");
+}
+
+function createForm(kind) {
+  if (S.creating !== kind) return "";
+  const pr = playerRanks();
+  const sw = PALETTE.map((c) => `<button type="button" class="sw ${S.form.color === c ? "on" : ""}" style="background:${c}" data-a="color" data-c="${c}" aria-label="Color ${c}" aria-pressed="${S.form.color === c}"></button>`).join("");
+  const tiers = kind === "staff" ? `
+<div class="lbl" style="font-size:11px;letter-spacing:.1em">ACCESS TIER</div>
+<div class="seg" role="group" aria-label="Access tier">${[[0, "Staff"], [3, "OP 3"], [4, "OP 4"]].map(([v, l]) => `<button type="button" style="flex:1" class="${S.form.op === v ? "a" : ""}" data-a="op" data-v="${v}" aria-pressed="${S.form.op === v}">${l}</button>`).join("")}</div>
+<div style="font-size:12px;color:var(--muted)">${S.form.op === 4 ? "Owner tier: every node, nothing locked." : S.form.op === 3 ? "Senior admin tier: admin tools open, owner-only stays locked." : "Moderation and staff-assist nodes only. Admin and owner tools stay locked."}</div>` :
+    `<div style="font-size:12px;color:var(--muted)">Goes to the top of the ladder and inherits ${pr.length ? esc(pr[pr.length - 1].name) + " and below" : "nothing"}.</div>`;
+  return `<div style="display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--deep);border:1px solid var(--accent)">
+<label class="lbl" style="display:flex;flex-direction:column;gap:6px;font-size:11px;letter-spacing:.1em">RANK NAME<input class="field" id="newName" maxlength="32" value="${esc(S.form.name)}" placeholder="${kind === "staff" ? "e.g. Builder" : "e.g. Veteran"}" style="font:500 14px Inter,sans-serif;letter-spacing:0"></label>
+<div role="group" aria-label="Rank color" style="display:flex;flex-wrap:wrap;gap:6px">${sw}</div>
+${tiers}
+<div style="display:flex;gap:8px"><button type="button" class="btn pri" style="flex:1" data-a="create">Create rank</button><button type="button" class="btn" data-a="cancel">Cancel</button></div>
+</div>`;
+}
+
+function ranksPanel() {
+  return `<aside aria-label="Ranks" class="card plate" style="flex:1 1 280px;max-width:310px;padding:20px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><h2 class="sg" style="margin:0;font-size:17px">Ranks</h2><span class="mono" style="font-size:11px;color:var(--muted)">${S.ranks.length} total</span></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="lbl">PLAYER RANKS · INHERIT UP</div>
+${rankRows(playerRanks(), false)}
+${createForm("player")}
+<button type="button" class="btn" data-a="new" data-k="player" style="border-style:dashed;border-color:#2F4A46;color:var(--accent);text-align:left">+ New player rank</button>
+</div>
+<div style="height:1px;background:var(--line)"></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="lbl">STAFF RANKS · NO INHERITANCE</div>
+${rankRows(staffRanks(), true)}
+${createForm("staff")}
+<button type="button" class="btn" data-a="new" data-k="staff" style="border-style:dashed;border-color:#4A3B27;color:var(--lock);text-align:left">+ New staff rank</button>
+</div>
+</aside>`;
+}
+
+function mainPanel(sel) {
+  if (!sel) return `<main style="flex:999 1 560px"></main>`;
+  const tier = tierOf(sel);
+  const pr = playerRanks();
+  const inh = sel.kind === "staff" ? "Never (staff)" : (pr.indexOf(sel) === 0 ? "Nothing (base rank)" : pr[pr.indexOf(sel) - 1].name + " and below");
+  const tierText = { owner: "Owner · OP 4", admin: "Senior admin · OP 3", staff: "Staff", player: "Player" }[tier];
+  const title = S.renaming
+    ? `<input class="field" id="renameBox" maxlength="32" value="${esc(S.renameText)}" style="font:700 20px 'Space Grotesk',sans-serif;width:220px"><button type="button" class="btn pri" data-a="renameOk">OK</button><button type="button" class="btn" data-a="renameCancel">Cancel</button>`
+    : `<h2 class="sg" style="margin:0;font-size:26px;font-weight:700;color:${esc(sel.color)}">${esc(sel.name)}</h2>`;
+  const colors = PALETTE.map((c) => `<button type="button" class="sw ${sel.color === c ? "on" : ""}" style="width:24px;height:24px;background:${c}" data-a="recolor" data-c="${c}" aria-label="Rank color ${c}" aria-pressed="${sel.color === c}"></button>`).join("");
+  return `<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<section aria-label="Rank settings" class="card plate" style="padding:20px 22px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0"><span style="width:18px;height:18px;flex:none;background:${esc(sel.color)}"></span>${title}
+<span class="mono" style="padding:4px 10px;border:1px solid ${sel.kind === "staff" ? "#5A4A35" : "#2F4A46"};color:${sel.kind === "staff" ? "var(--lock)" : "var(--accent)"};font-size:11px;letter-spacing:.08em">${sel.kind === "staff" ? "STAFF RANK" : "PLAYER RANK"}</span></div>
+<div style="display:flex;gap:8px">${S.renaming ? "" : `<button type="button" class="btn" data-a="rename">Rename</button>`}
+${S.confirmDelete ? `<button type="button" class="btn warn" data-a="deleteYes">Delete ${esc(sel.name)}?</button><button type="button" class="btn" data-a="deleteNo">Keep</button>` : `<button type="button" class="btn warn" data-a="delete">Delete rank</button>`}</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+${box("INHERITS", esc(inh))}
+${box("RANK COLOR", `<span style="display:flex;flex-wrap:wrap;gap:5px">${colors}</span>`)}
+${box("ACCESS TIER", `<span style="color:${tier === "player" ? "var(--text)" : "var(--lock)"}">${tierText}</span>`)}
+</div>
+</section>
+${permsPanel(sel)}
+</main>`;
+}
+const box = (k, v) => `<div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:var(--deep);border:1px solid #1F2B29"><span class="mono" style="font-size:10px;letter-spacing:.14em;color:var(--muted)">${k}</span><span style="font:500 14px Inter,sans-serif">${v}</span></div>`;
+
+function permsPanel(sel) {
+  const allowed = TIERS[tierOf(sel)];
+  const q = S.search.trim().toLowerCase();
+  const mods = (S.data.mods || []).map((m) => {
+    const nodes = (m.nodes || []).filter((n) => !q || n.node.toLowerCase().includes(q) || (n.desc || "").toLowerCase().includes(q));
+    if (q && !nodes.length) return "";
+    const tiers = new Set((m.nodes || []).map((n) => n.tier));
+    const locked = !(m.nodes || []).some((n) => allowed.includes(n.tier));
+    const low = ["player", "staff", "admin", "owner"].find((t) => tiers.has(t)) || "player";
+    const tag = locked ? "LOCKED · " + low.toUpperCase() : tiers.size > 1 && tiers.has("player") ? "PLAYER + STAFF" : low.toUpperCase();
+    const open = q ? true : !!S.open[m.id];
+    const groups = {};
+    nodes.forEach((n) => (groups[n.group || "GENERAL"] = groups[n.group || "GENERAL"] || []).push(n));
+    const body = open ? `<div style="padding:0 0 8px 46px">${Object.entries(groups).map(([g, list]) => `<div class="lbl" style="padding:10px 20px 4px">${esc(g)}</div>${list.map((n) => nodeRow(sel, n, allowed)).join("")}`).join("")}</div>` : "";
+    return `<div class="mod"><button type="button" class="modhead" data-a="mod" data-id="${esc(m.id)}" aria-expanded="${open}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${open ? "var(--accent)" : "var(--muted)"}" stroke-width="2.4" aria-hidden="true" style="flex:none;transform:rotate(${open ? 90 : 0}deg)"><path d="m9 6 6 6-6 6"/></svg>
+<span class="tile sg" style="width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--deep);border:1px solid var(--line);font-weight:700;font-size:14px;color:${locked ? "var(--lock)" : "var(--accent)"}">${esc(m.sym || m.name.slice(0, 2))}</span>
+<span class="sg" style="flex:1;min-width:0;font-weight:600;font-size:15px">${esc(m.name)}</span>
+<span class="mono" style="font-size:11px;color:var(--muted)">${(m.nodes || []).length} nodes</span>
+<span class="mono" style="min-width:120px;text-align:right;font-size:10px;letter-spacing:.08em;color:${locked ? "var(--lock)" : "var(--muted)"}">${tag}</span>
+</button>${body}</div>`;
+  }).join("");
+  const others = S.data.unmanaged || 0;
+  return `<section aria-label="Permissions" class="card plate" style="padding:6px 0 10px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)">
+<h2 class="sg" style="margin:0;font-size:17px;flex:none">Permissions</h2>
+<label style="flex:1 1 240px;display:flex;align-items:center;gap:10px;padding:0 12px;height:42px;background:var(--deep);border:1px solid var(--line2)">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8FA3A0" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<span class="sr">Search nodes</span><input type="search" id="search" value="${esc(S.search)}" placeholder="Search every mod's nodes…" style="flex:1;min-width:0;background:transparent;border:0;color:var(--text);font:400 13px 'JetBrains Mono',monospace;outline:none"></label>
+<button type="button" class="btn pri sg" data-a="autofill" style="height:42px;letter-spacing:.04em">${sel.kind === "staff" ? "Suggest staff nodes" : "Auto-fill defaults"}</button>
+${S.undo ? `<button type="button" class="btn out" data-a="undo" style="height:42px">Undo auto-fill</button>` : ""}
+</div>
+<div class="mono" style="display:flex;flex-wrap:wrap;gap:14px;padding:10px 20px 4px;font-size:11px;color:var(--muted)"><span style="color:var(--accent)">■ allow</span><span style="color:var(--deny)">■ deny</span><span>■ ${sel.kind === "staff" ? "unset" : "inherit"}</span><span style="color:var(--lock)">■ locked for this rank's tier</span></div>
+${mods || `<p class="mono" style="margin:12px 20px;font-size:12px;color:var(--muted)">No nodes match "${esc(S.search)}".</p>`}
+${others ? `<p class="mono" style="margin:8px 20px 0;font-size:12px;color:var(--muted)">${others} more mod(s) found with no permission nodes (op-level or config only): not managed here.</p>` : ""}
+</section>`;
+}
+
+function nodeRow(sel, n, allowed) {
+  const desc = esc(n.desc || "");
+  if (!allowed.includes(n.tier)) {
+    return `<div class="node" style="opacity:.85"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px;color:var(--muted)">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc}</div></div>
+<span class="lockb"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${esc(n.tier)} tier only</span></div>`;
+  }
+  const changed = (orig) => orig !== undefined;
+  const oRank = S.orig.ranks.find((r) => r.id === sel.id);
+  if (n.type === "int") {
+    const v = sel.numbers[n.node];
+    const inh = inherited(sel, n.node, true);
+    const was = oRank ? (oRank.numbers || {})[n.node] : undefined;
+    const note = v !== undefined ? (was !== v ? "· changed" : "· set on this rank") : inh ? `· ${esc(inh.from)} has ${esc(inh.v)}` : `· server default ${esc(n.def ?? "")}`;
+    return `<div class="node"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
+<label class="mono" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)">value <input type="number" min="0" class="field numIn" data-node="${esc(n.node)}" value="${v ?? ""}" placeholder="${inh ? esc(inh.v) : esc(n.def ?? "")}" style="width:80px;height:36px;font:500 14px 'JetBrains Mono',monospace"></label>
+${v !== undefined ? `<button type="button" class="btn" data-a="clearNum" data-node="${esc(n.node)}" style="height:36px;font:500 12px 'JetBrains Mono',monospace">${sel.kind === "staff" ? "Unset" : "Inherit"}</button>` : ""}</div>`;
+  }
+  const v = sel.perms[n.node];
+  const inh = inherited(sel, n.node, false);
+  const was = oRank ? (oRank.perms || {})[n.node] : undefined;
+  const staff = sel.kind === "staff";
+  const note = v !== undefined ? (was !== v ? "· changed" : "· set on this rank")
+    : staff ? "· not set (staff ranks never inherit)"
+    : inh ? `· inherited from ${esc(inh.from)} (${inh.v ? "allow" : "deny"})` : "· not set anywhere (deny)";
+  const cls = (x) => (x === true && v === true ? "a" : x === false && v === false ? "d" : x === undefined && v === undefined ? "i" : "");
+  return `<div class="node"><div style="flex:1 1 240px;min-width:0"><div class="mono" style="font-size:13px;color:${v === undefined ? "var(--muted)" : "var(--text)"}">${esc(n.node)}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc} <span style="color:${v !== undefined && was !== v ? "var(--accent)" : "var(--muted)"}">${note}</span></div></div>
+<div class="seg" role="group" aria-label="Setting for ${esc(n.node)}">
+<button type="button" class="${cls(true)}" data-a="set" data-node="${esc(n.node)}" data-v="allow" aria-pressed="${v === true}">Allow</button>
+<button type="button" class="${cls(false)}" data-a="set" data-node="${esc(n.node)}" data-v="deny" aria-pressed="${v === false}">Deny</button>
+<button type="button" class="${cls(undefined)}" data-a="set" data-node="${esc(n.node)}" data-v="unset" aria-pressed="${v === undefined}">${staff ? "Unset" : "Inherit"}</button>
+</div></div>`;
+}
+
+function sidePanel(sel, ch) {
+  if (!sel) return "";
+  const list = S.players.filter((p) => p.rank === sel.id);
+  const rows = list.map((p) => `<div style="display:flex;align-items:center;gap:10px;min-height:40px;border-top:1px solid var(--soft)">
+<span style="width:8px;height:8px;border-radius:50%;background:${p.online ? "#3BE37A" : "#5A6B68"}"></span>
+<span class="mono" style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis">${esc(p.name || p.uuid)}</span>
+<span style="font-size:11px;color:var(--muted)">${p.online ? "online" : p.uuid ? "offline" : "new"}</span>
+<button type="button" data-a="removeP" data-k="${esc((p.uuid || "") + "|" + (p.name || ""))}" aria-label="Remove ${esc(p.name || p.uuid)}" style="width:32px;height:32px;background:transparent;border:0;color:var(--muted)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join("");
+  return `<aside aria-label="Players and changes" style="flex:1 1 260px;max-width:300px;display:flex;flex-direction:column;gap:16px">
+<section class="card plate" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><h2 class="sg" style="margin:0;font-size:16px">Players in ${esc(sel.name)}</h2><span class="mono" style="font-size:11px;color:var(--muted)">${list.length}</span></div>
+<div style="display:flex;gap:6px"><label style="flex:1;min-width:0;display:flex"><span class="sr">Player name or UUID</span><input class="field" id="addName" value="${esc(S.addName)}" placeholder="Name or UUID" style="flex:1;min-width:0;font:400 13px 'JetBrains Mono',monospace"></label><button type="button" class="btn out" data-a="addP">Add</button></div>
+<div style="font-size:11px;color:var(--muted)">Offline players work too. A player holds one rank at a time.</div>
+<div style="display:flex;flex-direction:column">${rows || `<div style="padding:10px 0;font-size:12px;color:var(--muted)">No players in this rank yet.</div>`}</div>
+</section>
+<section class="card plate" style="padding:18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><h2 class="sg" style="margin:0;font-size:16px">Pending changes</h2><span class="mono" style="font-size:12px;color:var(--accent)">${ch.length}</span></div>
+${ch.length ? ch.map((c) => `<div class="mono" style="display:flex;gap:8px;font-size:12px;color:#C9D1D3;line-height:1.5"><span style="color:var(--accent)">+</span><span style="flex:1;min-width:0">${esc(c)}</span></div>`).join("") : `<div style="font-size:12px;color:var(--muted)">Nothing changed yet.</div>`}
+</section>
+</aside>`;
+}
+
+function bar(ch) {
+  const b = S.data.backups ? `backups on (last ${S.data.backups_kept || 5} kept)` : "backups off";
+  return `<div class="bar"><div class="in">
+<div class="mono" style="font-size:13px;color:#C9D1D3"><span style="color:var(--accent)">${ch.length}</span> pending change(s) · Save applies them to the server right away · ${b}</div>
+<div style="display:flex;gap:10px">
+<button type="button" class="btn" data-a="discard" style="height:44px"${ch.length ? "" : " disabled"}>Discard</button>
+<button type="button" class="btn pri" data-a="save" style="height:44px;padding:0 22px"${ch.length && !S.saving ? "" : " disabled"}>${S.saving ? "Saving…" : "Save"}</button>
+</div></div></div>`;
+}
+
+function savedPanel() {
+  return `<div class="msg card plate"><div class="lbl" style="margin-bottom:12px">SAVED</div><h2 class="sg" style="margin:0 0 10px;font-size:24px">Changes sent to the server</h2><p style="color:var(--muted);margin:0">The server applies them within a few seconds and posts the result in chat. This link is now closed; run /nexus editor again for another session.</p></div>`;
+}
+
+function toast(text) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.setAttribute("role", "status");
+  t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+// ---------- actions ----------
+function moveRank(id, dir) {
+  const r = S.ranks.find((x) => x.id === id);
+  const list = S.ranks.filter((x) => x.kind === r.kind);
+  const i = list.indexOf(r), j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  const others = S.ranks.filter((x) => x.kind !== r.kind);
+  S.ranks = r.kind === "player" ? [...list, ...others] : [...others, ...list];
+}
+
+function createRank() {
+  const name = S.form.name.trim();
+  if (!name) return toast("Give the rank a name first.");
+  if (S.ranks.some((r) => r.name.toLowerCase() === name.toLowerCase())) return toast("A rank with that name already exists.");
+  let id = slug(name), n = 2;
+  while (S.ranks.some((r) => r.id === id)) id = slug(name) + "_" + n++;
+  const r = { id, name, color: S.form.color, kind: S.creating, op: S.creating === "staff" ? S.form.op : 0, perms: {}, numbers: {} };
+  S.ranks = S.creating === "player" ? [...playerRanks(), r, ...staffRanks()] : [...S.ranks, r];
+  S.sel = id;
+  S.creating = null;
+  S.form.name = "";
+}
+
+function autofill() {
+  const sel = selRank();
+  const before = clone(S.ranks);
+  const nodes = allNodes();
+  let count = 0;
+  if (sel.kind === "player") {
+    const base = playerRanks()[0];
+    nodes.filter((n) => n.tier === "player").forEach((n) => {
+      if (n.type === "int") {
+        if (n.def !== undefined && !playerRanks().some((r) => r.numbers[n.node] !== undefined)) { base.numbers[n.node] = n.def; count++; }
+      } else if (n.def === true && !playerRanks().some((r) => r.perms[n.node] !== undefined)) { base.perms[n.node] = true; count++; }
+    });
+  } else {
+    const allowed = TIERS[tierOf(sel)];
+    nodes.filter((n) => allowed.includes(n.tier)).forEach((n) => {
+      if (n.type === "int") {
+        if (n.def !== undefined && sel.numbers[n.node] === undefined) { sel.numbers[n.node] = n.def; count++; }
+      } else if (sel.perms[n.node] === undefined && (n.tier !== "player" || n.def === true)) { sel.perms[n.node] = true; count++; }
+    });
+  }
+  if (!count) return toast("Nothing to fill: every default is already set.");
+  S.undo = before;
+  toast(count + " node(s) filled" + (sel.kind === "player" ? " on " + playerRanks()[0].name + " (the base rank)" : "") + ".");
+}
+
+function addPlayer() {
+  const v = S.addName.trim();
+  if (!v) return;
+  const sel = selRank();
+  const uuid = isUuid(v);
+  let p = S.players.find((x) => uuid ? (x.uuid || "").replace(/-/g, "") === v.replace(/-/g, "").toLowerCase() : (x.name || "").toLowerCase() === v.toLowerCase());
+  if (!p) { p = uuid ? { uuid: v.toLowerCase(), name: "", rank: "" } : { uuid: "", name: v, rank: "" }; S.players.push(p); }
+  p.rank = sel.id;
+  S.addName = "";
+}
+
+async function save() {
+  if (S.saving) return;
+  S.saving = true;
+  render();
+  try {
+    const payload = new TextEncoder().encode(JSON.stringify({ v: 1, session: S.id, ranks: S.ranks, players: S.players }));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, S.key, payload));
+    const body = new Uint8Array(12 + ct.length);
+    body.set(iv); body.set(ct, 12);
+    const res = await fetch(S.relay + "/session/" + S.id + "/save", { method: "POST", body, headers: { "Content-Type": "application/octet-stream" } });
+    if (res.status === 410) { S.saving = false; return fail("This link expired before Save. Your changes were not applied. Run /nexus editor again."); }
+    if (!res.ok) throw new Error(String(res.status));
+    S.saved = true;
+  } catch (e) {
+    toast("Save didn't go through. Try again.");
+  }
+  S.saving = false;
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]");
+  if (!b || S.error) return;
+  const a = b.dataset.a, id = b.dataset.id;
+  const sel = selRank();
+  switch (a) {
+    case "rain": rainOn = !rainOn; try { localStorage.setItem("nx-rain", rainOn ? "on" : "off"); } catch (x) {} buildRain(); break;
+    case "pick": S.sel = id; S.renaming = false; S.confirmDelete = false; break;
+    case "up": moveRank(id, -1); break;
+    case "down": moveRank(id, 1); break;
+    case "new": S.creating = b.dataset.k; S.form = { name: "", color: b.dataset.k === "staff" ? "#9B59B6" : "#3498DB", op: 0 }; break;
+    case "cancel": S.creating = null; break;
+    case "color": S.form.color = b.dataset.c; break;
+    case "op": S.form.op = Number(b.dataset.v); break;
+    case "create": createRank(); break;
+    case "recolor": sel.color = b.dataset.c; break;
+    case "rename": S.renaming = true; S.renameText = sel.name; break;
+    case "renameCancel": S.renaming = false; break;
+    case "renameOk": {
+      const t = S.renameText.trim();
+      if (!t) return toast("A rank needs a name.");
+      if (S.ranks.some((r) => r !== sel && r.name.toLowerCase() === t.toLowerCase())) return toast("A rank with that name already exists.");
+      sel.name = t; S.renaming = false; break;
+    }
+    case "delete":
+      if (sel.kind === "player" && playerRanks().length < 2) return toast("Keep at least one player rank.");
+      S.confirmDelete = true; break;
+    case "deleteNo": S.confirmDelete = false; break;
+    case "deleteYes":
+      S.players.forEach((p) => { if (p.rank === sel.id) p.rank = ""; });
+      S.ranks = S.ranks.filter((r) => r !== sel);
+      S.sel = (S.ranks[0] || {}).id; S.confirmDelete = false; break;
+    case "mod": S.open[id] = !S.open[id]; break;
+    case "set": {
+      const n = b.dataset.node, v = b.dataset.v;
+      if (v === "unset") delete sel.perms[n]; else sel.perms[n] = v === "allow";
+      break;
+    }
+    case "clearNum": delete sel.numbers[b.dataset.node]; break;
+    case "autofill": autofill(); break;
+    case "undo": S.ranks = S.undo; S.undo = null; break;
+    case "addP": addPlayer(); break;
+    case "removeP": {
+      const p = S.players.find((x) => (x.uuid || "") + "|" + (x.name || "") === b.dataset.k);
+      if (p) p.rank = "";
+      break;
+    }
+    case "discard": S.ranks = clone(S.orig.ranks); S.players = clone(S.orig.players); S.ranks.forEach((r) => { r.perms = r.perms || {}; r.numbers = r.numbers || {}; }); S.undo = null; if (!S.ranks.some((r) => r.id === S.sel)) S.sel = (S.ranks[0] || {}).id; break;
+    case "save": save(); return;
+    default: return;
+  }
+  render();
+});
+
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.id === "newName") S.form.name = t.value;
+  else if (t.id === "renameBox") S.renameText = t.value;
+  else if (t.id === "addName") S.addName = t.value;
+  else if (t.id === "search") { S.search = t.value; render(); const s = $("#search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+});
+
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t.classList.contains("numIn")) return;
+  const sel = selRank();
+  if (t.value === "") delete sel.numbers[t.dataset.node];
+  else sel.numbers[t.dataset.node] = Math.max(0, parseInt(t.value, 10) || 0);
+  render();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const id = e.target.id;
+  if (id === "newName") { createRank(); render(); }
+  else if (id === "addName") { addPlayer(); render(); }
+  else if (id === "renameBox") document.querySelector('[data-a="renameOk"]')?.click();
+});
+
+window.addEventListener("beforeunload", (e) => { if (S.data && !S.saved && changes().length) { e.preventDefault(); e.returnValue = ""; } });
+
+start();
+</script>
+</body>
+</html>
